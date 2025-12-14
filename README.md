@@ -80,7 +80,7 @@ docker run -it \
   carla-python
 ```
 
-- Once the console is active, follow these commands to test out and run the code
+- Once the console is active, follow these commands to test out and run the code (Enter these lines one by one)
 
 ```text
 ls  // to check if the files are present

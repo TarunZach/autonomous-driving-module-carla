@@ -60,3 +60,35 @@ Make sure that when configuring the CARLA executable path, you include the port:
 ```text
 -carla-port=2000
 ```
+
+### 4. Dockerfile instructions
+
+- Install compatible docker version
+- Run this in your workspace directory where you have cloned this repository to build the image
+
+```bash
+docker build --platform=linux/amd64 --no-cache -t carla-python .
+```
+
+- To run the interactive console for our container
+
+```bash
+docker run -it \
+  --platform=linux/amd64 \
+  --net=host \
+  -v "[enter your folder path here]:/workspace" \
+  carla-python
+```
+
+- Once the console is active, follow these commands to test out and run the code
+
+```text
+ls  // to check if the files are present
+python3.7 // to enter the python interactive console
+import carla
+print(carla)
+
+// then finally to run the test files
+exit() // to exit python interactive console
+python 3.7 [file_name].py
+```

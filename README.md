@@ -53,7 +53,7 @@ Download and install:
 
 Follow the instructions in the provided PDF exactly:
 
-**[CARLA insturctions PDF](https://github.com/user-attachments/files/21182231/CARLA.Server.on.Apple.Silicon.Mac.pdf)**
+**[CARLA instructions PDF](https://github.com/user-attachments/files/21182231/CARLA.Server.on.Apple.Silicon.Mac.pdf)**
 
 Make sure that when configuring the CARLA executable path, you include the port:
 

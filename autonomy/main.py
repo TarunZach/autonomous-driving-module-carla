@@ -1,41 +1,53 @@
 import time
 import carla
+
 from config import Config
-from world import spawn_ego
-from planning import step
-from scenarios import JaywalkerScenario
+from world import load_world, set_adverse_weather, spawn_ego_on_lane, follow_camera
+from scenarios import BlackIceZone
+from planning import AutonomyExperiment
 
 
 def main():
     cfg = Config()
+
     client = carla.Client(cfg.host, cfg.port)
-    client.set_timeout(30.0)
+    client.set_timeout(cfg.timeout_s)
 
-    world = client.get_world()
-    ego = spawn_ego(world)
+    world = load_world(client, cfg.map_name)
+    set_adverse_weather(world, cfg.enable_weather)
 
-    scenario = JaywalkerScenario(world)
-    if cfg.enable_jaywalker:
-        scenario.spawn()
+    ego = spawn_ego_on_lane(world)
 
-    spectator = world.get_spectator()
+    ice_zone = BlackIceZone(
+        world=world,
+        ego=ego,
+        start_ahead_m=cfg.ice_start_ahead_m,
+        length_m=cfg.ice_length_m,
+    )
+
+    exp = AutonomyExperiment(world, ego, cfg, ice_zone)
+
+    dt = 1.0 / cfg.tick_hz
+    steps = int(cfg.duration_s * cfg.tick_hz)
+
+    print("=== Lane Keep + Traction Experiment (short) ===")
+    print(f"Map: {cfg.map_name} | duration: {cfg.duration_s}s | tick_hz: {cfg.tick_hz}")
+    print("Ice zone is lane-aligned and starts a few meters ahead of the ego.")
 
     try:
-        for _ in range(600):
-            tf = ego.get_transform()
-            spectator.set_transform(
-                carla.Transform(
-                    tf.location + tf.get_forward_vector() * -6 + carla.Location(z=3),
-                    tf.rotation,
-                )
-            )
+        for i in range(steps):
+            t = i * dt
+            exp.step(t, dt)
 
-            step(world, ego, cfg)
-            time.sleep(1.0 / cfg.tick_hz)
+            if cfg.follow_camera:
+                follow_camera(world, ego, cfg.camera_distance_m, cfg.camera_height_m)
+
+            time.sleep(dt)
 
     finally:
-        scenario.cleanup()
+        exp.close()
         ego.destroy()
+        print(f"Done. CSV written to: {cfg.log_csv}")
 
 
 if __name__ == "__main__":

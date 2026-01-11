@@ -1,49 +1,54 @@
 import carla
-import random
-
-
-class JaywalkerScenario:
-    def __init__(self, world):
-        self.world = world
-        self.walker = None
-        self.controller = None
-
-    def spawn(self):
-        bp_lib = self.world.get_blueprint_library()
-        walker_bp = random.choice(bp_lib.filter("walker.pedestrian.*"))
-
-        spawn = random.choice(self.world.get_map().get_spawn_points()).location
-        spawn.z += 1.0
-
-        self.walker = self.world.try_spawn_actor(walker_bp, carla.Transform(spawn))
-        if not self.walker:
-            return
-
-        ctrl_bp = bp_lib.find("controller.ai.walker")
-        self.controller = self.world.spawn_actor(
-            ctrl_bp, carla.Transform(), attach_to=self.walker
-        )
-        self.controller.start()
-
-        target = carla.Location(spawn.x - 10, spawn.y - 5, spawn.z)
-        self.controller.go_to_location(target)
-        self.controller.set_max_speed(1.5)
-
-    def cleanup(self):
-        if self.controller:
-            self.controller.stop()
-            self.controller.destroy()
-        if self.walker:
-            self.walker.destroy()
 
 
 class BlackIceZone:
-    X_MIN, X_MAX = -20, 20
-    Y_MIN, Y_MAX = -20, 20
+    """
+    Lane-aligned ice zone defined by waypoint arc-length s on the ego's current road/lane.
 
-    @staticmethod
-    def contains(loc):
-        return (
-            BlackIceZone.X_MIN <= loc.x <= BlackIceZone.X_MAX
-            and BlackIceZone.Y_MIN <= loc.y <= BlackIceZone.Y_MAX
+    Guarantees:
+    - zone is on the same lane as ego at spawn time
+    - starts a few meters ahead, so you see dry first, then ice
+    """
+
+    def __init__(
+        self,
+        world: carla.World,
+        ego: carla.Vehicle,
+        start_ahead_m: float,
+        length_m: float,
+    ):
+        m = world.get_map()
+        ego_wp = m.get_waypoint(
+            ego.get_transform().location,
+            project_to_road=True,
+            lane_type=carla.LaneType.Driving,
         )
+        if ego_wp is None:
+            raise RuntimeError("Could not create ice zone: ego not on a driving lane")
+
+        start_wp_list = ego_wp.next(start_ahead_m)
+        if not start_wp_list:
+            start_wp = ego_wp
+        else:
+            start_wp = start_wp_list[0]
+
+        end_wp_list = start_wp.next(length_m)
+        end_wp = end_wp_list[0] if end_wp_list else start_wp
+
+        self.road_id = start_wp.road_id
+        self.lane_id = start_wp.lane_id
+        self.s_start = start_wp.s
+        self.s_end = end_wp.s
+
+    def contains(self, world: carla.World, loc: carla.Location) -> bool:
+        wp = world.get_map().get_waypoint(
+            loc, project_to_road=True, lane_type=carla.LaneType.Driving
+        )
+        if wp is None:
+            return False
+        if wp.road_id != self.road_id or wp.lane_id != self.lane_id:
+            return False
+        # Handle wrap/ordering edge cases simply
+        if self.s_start <= self.s_end:
+            return self.s_start <= wp.s <= self.s_end
+        return wp.s >= self.s_start or wp.s <= self.s_end  # rare loop case

@@ -1,3 +1,5 @@
 autonomy/*.csv
 .DS_Store
 __pycache__
+table_gen.py
+*.pdf

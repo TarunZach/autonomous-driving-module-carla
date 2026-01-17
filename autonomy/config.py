@@ -13,10 +13,9 @@ class Config:
 
     # Short demo
     tick_hz: int = 20
-    duration_s: float = 15.0
+    duration_s: float = 20.0
 
     # Weather
-    # For this short demo, keep DRY baseline so you clearly see DRY -> ICE -> DRY.
     enable_weather: bool = False
     wet_precipitation_threshold: float = 80.0
     wet_wetness_threshold: float = 80.0
@@ -26,6 +25,7 @@ class Config:
     target_speed_kmh_wet: float = 22.0
     target_speed_kmh_ice: float = 14.0
     ice_min_speed_kmh: float = 10.0  # prevents full stop on ice
+    ice_min_throttle: float = 0.18
 
     # Throttle caps
     max_throttle_dry: float = 0.65
@@ -62,9 +62,11 @@ class Config:
 
     # Black ice zone (lane aligned)
     enable_black_ice: bool = True
-    ice_start_ahead_m: float = 6.0  # closer, quick comparison
+    ice_start_ahead_m: float = 6.0
     ice_length_m: float = 14.0
     ice_friction_factor: float = 0.40
+    ice_activation_speed_kmh: float = 18.0  # must reach this speed first
+    ice_activation_hold_s: float = 1.0
 
     # Logging
     log_csv: str = "traction_lane_experiment.csv"

@@ -2,53 +2,62 @@ import carla
 
 
 class BlackIceZone:
-    """
-    Lane-aligned ice zone defined by waypoint arc-length s on the ego's current road/lane.
+    def __init__(self, world, ego, start_ahead_m, length_m):
+        self.world = world
+        self.map = world.get_map()
+        self.ego = ego
+        self.length_m = length_m
 
-    Guarantees:
-    - zone is on the same lane as ego at spawn time
-    - starts a few meters ahead, so you see dry first, then ice
-    """
-
-    def __init__(
-        self,
-        world: carla.World,
-        ego: carla.Vehicle,
-        start_ahead_m: float,
-        length_m: float,
-    ):
-        m = world.get_map()
-        ego_wp = m.get_waypoint(
+        ego_wp = self.map.get_waypoint(
             ego.get_transform().location,
             project_to_road=True,
             lane_type=carla.LaneType.Driving,
         )
-        if ego_wp is None:
-            raise RuntimeError("Could not create ice zone: ego not on a driving lane")
 
-        start_wp_list = ego_wp.next(start_ahead_m)
-        if not start_wp_list:
-            start_wp = ego_wp
-        else:
-            start_wp = start_wp_list[0]
+        start_wp = ego_wp.next(start_ahead_m)[0]
 
-        end_wp_list = start_wp.next(length_m)
-        end_wp = end_wp_list[0] if end_wp_list else start_wp
-
+        # Store lane identity (lane-aligned zone)
         self.road_id = start_wp.road_id
         self.lane_id = start_wp.lane_id
-        self.s_start = start_wp.s
-        self.s_end = end_wp.s
 
-    def contains(self, world: carla.World, loc: carla.Location) -> bool:
+        # Store world-space start location (KEY FIX)
+        self.start_loc = start_wp.transform.location
+
+        # Activation control
+        self.activated = False
+        self._speed_reached_t = None
+
+    def update_activation(self, speed_kmh, threshold_kmh, hold_s, sim_time):
+        if self.activated:
+            return
+
+        if speed_kmh >= threshold_kmh:
+            if self._speed_reached_t is None:
+                self._speed_reached_t = sim_time
+            elif sim_time - self._speed_reached_t >= hold_s:
+                self.activated = True
+                print(
+                    f"[ICE] Activated at t={sim_time:.2f}s after reaching {threshold_kmh} km/h"
+                )
+        else:
+            self._speed_reached_t = None
+
+    def contains(self, world, loc):
+        if not self.activated:
+            return False
+
         wp = world.get_map().get_waypoint(
-            loc, project_to_road=True, lane_type=carla.LaneType.Driving
+            loc,
+            project_to_road=True,
+            lane_type=carla.LaneType.Driving,
         )
         if wp is None:
             return False
+
+        # Must still be on the same lane
         if wp.road_id != self.road_id or wp.lane_id != self.lane_id:
             return False
-        # Handle wrap/ordering edge cases simply
-        if self.s_start <= self.s_end:
-            return self.s_start <= wp.s <= self.s_end
-        return wp.s >= self.s_start or wp.s <= self.s_end  # rare loop case
+
+        # Distance-based containment (ROBUST)
+        dist = loc.distance(self.start_loc)
+        return 0.0 <= dist <= self.length_m
